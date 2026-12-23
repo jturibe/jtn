@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT_DIR"
+
+cmd="${1:-help}"
+shift || true
+
+case "$cmd" in
+  new)
+    python3 new_issue.py "$@"
+    ;;
+  preview)
+    python3 build.py --drafts
+    echo "Preview running at http://localhost:8000 (Ctrl+C to stop)"
+    (sleep 0.6 && open "http://localhost:8000" 2>/dev/null || true) &
+    python3 -m http.server 8000 --directory dist
+    ;;
+  build)
+    python3 build.py "$@"
+    ;;
+  publish)
+    python3 build.py
+    if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+      echo "Git is not initialized yet. Run: git init"
+      exit 1
+    fi
+    msg="${*:-Publish jtn update}"
+    git add -A
+    if git diff --cached --quiet; then
+      echo "Nothing new to publish."
+      exit 0
+    fi
+    git commit -m "$msg"
+    git push origin main
+    echo "Pushed! GitHub Pages will update in ~30 seconds."
+    ;;
+  *)
+    cat <<'EOF'
+jtn — weekly publishing helper
+
+Commands:
+  ./jtn new "Title"    Create a new numbered issue in ./issues/
+  ./jtn preview        Build (including drafts) and open http://localhost:8000
+  ./jtn publish [msg]  Build, commit, and push to GitHub (auto-deploys)
+EOF
+    ;;
+esac
